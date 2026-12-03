@@ -1,6 +1,6 @@
-# API Sentinel 🛡️
+# API Sentinel
 
-**Full OWASP API Security Top 10 2023 auditor — in one CLI, for authorized testing only.**
+**OWASP API Security Top 10 2023 auditor — one CLI, authorized testing only.**
 
 [![CI](https://github.com/Capt-Nouman/api-sentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/Capt-Nouman/api-sentinel/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
@@ -15,13 +15,13 @@
 
 ## What it is
 
-Most open-source API tools cover *one* risk well — BOLA, or headers, or recon.
-A client hiring a penetration tester does not want one check; they want the
-whole OWASP API Top 10 answered, with evidence and a fix for each finding.
+Most free API tools check one thing — BOLA, or headers, or recon. I wanted
+one tool that answers the whole OWASP API Top 10 in a single run, with proof
+for each finding and a fix to go with it.
 
-API Sentinel does all ten in a single run, with a two-account proof model
+API Sentinel does all ten in one run, with a two-account proof model
 (Account A owns the object, Account B tries to take it), bounded samples,
-and a client-ready report in JSON, Markdown and HTML.
+and a report in JSON, Markdown and HTML.
 
 ## Verified results
 
@@ -146,15 +146,7 @@ CI runs the same suite on every push (`.github/workflows/ci.yml`).
 
 - v0.2: GraphQL introspection + BOLA for GraphQL; Burp-compatible evidence export
 - v0.3: CI gate mode + SARIF output; OpenAPI 3.1 / async API inventory diffing
-- v1.0: stable CLI, PyPI release, Zenodo DOI (see `.zenodo.json` / `CITATION.cff`)
-
-PyPI and Zenodo publication are planned, not yet published.
-
-## Citation
-
-If you use or cite this work, see [`CITATION.cff`](CITATION.cff).
-Before publishing to Zenodo, replace the placeholder ORCID in
-`CITATION.cff` with your real one.
+- v1.0: stable CLI
 
 ## Author
 

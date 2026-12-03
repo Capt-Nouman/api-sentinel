@@ -26,5 +26,4 @@
 ## Honesty notes (for the author — do not post these)
 - Do NOT claim stars, downloads, users, clients, or CVEs found — none exist yet.
 - Post only after the GitHub repo is public and the link works.
-- The Zenodo DOI / ORCID lines go in only after Zenodo actually issues a DOI.
 - Reply to comments yourself; do not auto-post or use engagement pods.
