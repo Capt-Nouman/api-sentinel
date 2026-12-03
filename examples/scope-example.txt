@@ -1,0 +1,5 @@
+# Scope file — one allowed host per line. Only hosts listed here are tested.
+# Use this only for an API you own or are explicitly authorised to test.
+# For the local lab, use --i-own-this-lab instead (no scope file needed).
+127.0.0.1
+api.example.com

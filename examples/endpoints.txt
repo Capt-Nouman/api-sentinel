@@ -1,0 +1,12 @@
+# Manual endpoint list for api-sentinel (lab example)
+# Format: METHOD /path — {id} is filled with bounded sample IDs (1, 2).
+GET /api/users/{id}
+POST /api/users/{id}
+GET /api/orders/{id}
+POST /api/orders
+GET /api/admin/users
+GET /api/profile
+GET /api/auth/me
+GET /api/fetch
+GET /api/health
+GET /api/external

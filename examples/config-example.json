@@ -1,0 +1,1 @@
+{"_note":"Tokens are NOT stored here for real targets — set API_SENTINEL_TOKEN_A / API_SENTINEL_TOKEN_B in the environment. Lab tokens are alice-token (A) and bob-token (B).","concurrency":5,"max_ids":5,"min_severity":"info","own_lab":true,"spec_file":"examples/sample-openapi.json","target":"http://127.0.0.1:8000","timeout":10.0}

@@ -1,0 +1,304 @@
+{
+  "tool": "api-sentinel",
+  "version": "0.1.0",
+  "target": "http://127.0.0.1:8000",
+  "generated_at_utc": "2026-12-03T17:42:31.548824+00:00",
+  "disclaimer": "Authorized testing only. Findings are evidence from the tested scope; unconfirmed items are marked confirmed=false.",
+  "summary": {
+    "critical": 2,
+    "high": 4,
+    "medium": 5,
+    "low": 2,
+    "info": 2,
+    "total": 15,
+    "confirmed": 12
+  },
+  "findings": [
+    {
+      "check_id": "API1-BOLA",
+      "owasp": "API1:2023 Broken Object Level Authorization",
+      "cwe": "CWE-639",
+      "title": "BOLA: Account B can read Account A's object at /api/orders/{id}",
+      "severity": "critical",
+      "description": "Account B (a different, low-privilege test account) received Account A's object with HTTP 200 and the same body. Object IDs are not checked against the caller \u2014 any authenticated user can enumerate other users' records.",
+      "remediation": "Enforce object-level authorisation on every endpoint: load the object, then check object.owner_id == caller.id before returning it; return 403/404 otherwise. Never rely on unguessable IDs.",
+      "fix_snippet": "if obj.owner_id != current_user.id:\n    raise HTTPException(403, 'Forbidden')",
+      "endpoint": "/api/orders/{id}",
+      "confirmed": true,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/orders/1",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "{\"id\": 1, \"owner_id\": 1, \"item\": \"lab-item\", \"quantity\": 1, \"price\": 10}"
+      }
+    },
+    {
+      "check_id": "API1-BOLA",
+      "owasp": "API1:2023 Broken Object Level Authorization",
+      "cwe": "CWE-639",
+      "title": "BOLA: Account B can read Account A's object at /api/users/{id}",
+      "severity": "critical",
+      "description": "Account B (a different, low-privilege test account) received Account A's object with HTTP 200 and the same body. Object IDs are not checked against the caller \u2014 any authenticated user can enumerate other users' records.",
+      "remediation": "Enforce object-level authorisation on every endpoint: load the object, then check object.owner_id == caller.id before returning it; return 403/404 otherwise. Never rely on unguessable IDs.",
+      "fix_snippet": "if obj.owner_id != current_user.id:\n    raise HTTPException(403, 'Forbidden')",
+      "endpoint": "/api/users/{id}",
+      "confirmed": true,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/users/1",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "{\"id\": 1, \"name\": \"Alice Owner\", \"username\": \"alice\", \"email\": \"[REDACTED-EMAIL]\", \"role\": \"user\", \"password_hash\": \"[REDACTED]\", \"ssn\": \"[REDACTED]\"}"
+      }
+    },
+    {
+      "check_id": "API3-BOPLA",
+      "owasp": "API3:2023 Broken Object Property Level Authorization",
+      "cwe": "CWE-213",
+      "title": "Excessive data exposure at /api/profile: password_hash, ssn",
+      "severity": "high",
+      "description": "The response includes sensitive fields (password_hash, ssn) that the caller does not need. Excessive data exposure lets an attacker harvest credentials and identifiers.",
+      "remediation": "Return a response DTO with only the fields the client needs; never serialise the full DB model.",
+      "fix_snippet": "return UserPublic(id=u.id, name=u.name)  # never return u.password_hash",
+      "endpoint": "/api/profile",
+      "confirmed": true,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/profile",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "{\"id\": 1, \"name\": \"Alice Owner\", \"username\": \"alice\", \"email\": \"[REDACTED-EMAIL]\", \"role\": \"user\", \"password_hash\": \"[REDACTED]\", \"ssn\": \"[REDACTED]\"}"
+      }
+    },
+    {
+      "check_id": "API3-MASS-ASSIGN",
+      "owasp": "API3:2023 Broken Object Property Level Authorization",
+      "cwe": "CWE-915",
+      "title": "Mass assignment at /api/users/{id}: privileged field accepted",
+      "severity": "high",
+      "description": "The API accepted 'role'/'isAdmin' in a request body and reflected an admin value. Clients can escalate their own privilege.",
+      "remediation": "Allowlist writable fields per endpoint (e.g. Pydantic model with only name/email); ignore or reject unknown fields.",
+      "fix_snippet": "class UserUpdate(BaseModel):\n    name: str | None = None  # no role/isAdmin here",
+      "endpoint": "/api/users/{id}",
+      "confirmed": true,
+      "evidence": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/users/2",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "{\"id\": 2, \"name\": \"Bob Attacker\", \"username\": \"bob\", \"email\": \"[REDACTED-EMAIL]\", \"role\": \"admin\", \"password_hash\": \"[REDACTED]\", \"ssn\": \"[REDACTED]\", \"isAdmin\": true}"
+      }
+    },
+    {
+      "check_id": "API5-BFLA",
+      "owasp": "API5:2023 Broken Function Level Authorization",
+      "cwe": "CWE-285",
+      "title": "BFLA: non-admin Account B can call admin endpoint /api/admin/users",
+      "severity": "high",
+      "description": "A low-privilege account received HTTP 200 from an admin-only endpoint. Function-level authorisation is not enforced.",
+      "remediation": "Check role on every admin function server-side (middleware/decorator), not just by hiding the button in the UI.",
+      "fix_snippet": "@app.get('/api/admin/users', dependencies=[Depends(require_admin)])",
+      "endpoint": "/api/admin/users",
+      "confirmed": true,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/admin/users",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "[{\"id\": 1, \"name\": \"Alice Owner\", \"role\": \"user\"}, {\"id\": 2, \"name\": \"Bob Attacker\", \"role\": \"admin\"}]"
+      }
+    },
+    {
+      "check_id": "API7-SSRF",
+      "owasp": "API7:2023 Server Side Request Forgery",
+      "cwe": "CWE-918",
+      "title": "SSRF: /api/fetch fetched a server-side URL (same-host canary)",
+      "severity": "high",
+      "description": "The endpoint fetched the canary URL supplied in a parameter. If the URL is not allowlisted, an attacker can make the server request internal services or cloud metadata.",
+      "remediation": "Allowlist hosts/schemes, resolve + block private IPs, disable redirects to internal hosts, and never pass user input to a fetcher raw.",
+      "fix_snippet": "ALLOWED_HOSTS={'example.com'}\nif host not in ALLOWED_HOSTS: raise HTTPException(400)",
+      "endpoint": "/api/fetch",
+      "confirmed": true,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/fetch?url=http://127.0.0.1:8000/api/health",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "{\"fetched_url\": \"http://127.0.0.1:8000/api/health\", \"status\": 200, \"content\": \"{\\\"status\\\":\\\"ok\\\",\\\"lab\\\":\\\"api-sentinel vulnerable demo \\u2014 localhost only\\\"}\"}"
+      }
+    },
+    {
+      "check_id": "API10-UNSAFE-CONSUMPTION",
+      "owasp": "API10:2023 Unsafe Consumption of APIs",
+      "cwe": "CWE-829",
+      "title": "Third-party data is reflected unvalidated at /api/external",
+      "severity": "medium",
+      "description": "Data from an external service is returned raw, including a <script> payload. Trusting third-party data without validation can lead to stored XSS and data-integrity issues downstream.",
+      "remediation": "Validate/sanitise third-party responses against a schema, escape on output, and fail closed when the upstream data is malformed.",
+      "fix_snippet": "data = ExternalSchema.model_validate(raw)  # reject unknown fields",
+      "endpoint": "/api/external",
+      "confirmed": true,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/external",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "{\"source\": \"untrusted-feed\", \"html\": \"<script>alert('xss-from-feed')</script><p>deal of the day</p>\"}"
+      }
+    },
+    {
+      "check_id": "API4-RATE-LIMIT",
+      "owasp": "API4:2023 Unrestricted Resource Consumption",
+      "cwe": "CWE-400",
+      "title": "No rate limiting observed on /api/auth/login (8 requests, no 429)",
+      "severity": "medium",
+      "description": "Eight rapid failed login attempts produced no 429 response. Without rate limiting, login and expensive endpoints can be abused for credential guessing and resource exhaustion.",
+      "remediation": "Rate-limit auth + expensive endpoints (e.g. 5/min/IP + account lockout with backoff); cap page sizes and payload sizes.",
+      "fix_snippet": "@limiter.limit('5/minute')\n@app.post('/api/auth/login')",
+      "endpoint": "/api/auth/login",
+      "confirmed": false,
+      "evidence": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/auth/login",
+        "status_code": 401,
+        "request_summary": "",
+        "response_summary": "8 attempts, statuses=[401, 401, 401, 401, 401, 401, 401, 401]"
+      }
+    },
+    {
+      "check_id": "API6-FLOW",
+      "owasp": "API6:2023 Unrestricted Access to Sensitive Business Flows",
+      "cwe": "CWE-840",
+      "title": "Coupon WELCOME10 redeemed twice \u2014 no single-use enforcement",
+      "severity": "medium",
+      "description": "The same coupon code succeeded twice in a row. A single-use business flow is being abused.",
+      "remediation": "Mark coupons used atomically (DB transaction / unique constraint) and return an error on the second redeem.",
+      "fix_snippet": "UPDATE coupons SET used_by=%s WHERE code=%s AND used_by IS NULL",
+      "endpoint": "/api/coupon/redeem",
+      "confirmed": true,
+      "evidence": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/coupon/redeem",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "{\"code\": \"WELCOME10\", \"discount\": \"10%\", \"redeemed\": true}"
+      }
+    },
+    {
+      "check_id": "API6-FLOW",
+      "owasp": "API6:2023 Unrestricted Access to Sensitive Business Flows",
+      "cwe": "CWE-840",
+      "title": "Business flow accepts negative quantity / zero price on /api/orders",
+      "severity": "medium",
+      "description": "An order with quantity=-1 and price=0 was accepted. Sensitive flows (purchase, coupon, booking) need server-side business rules, not just client-side validation.",
+      "remediation": "Validate quantity > 0 and price from the server catalogue on the server; make coupons single-use and idempotent.",
+      "fix_snippet": "if quantity <= 0 or price != catalogue_price(item):\n    raise HTTPException(400)",
+      "endpoint": "/api/orders",
+      "confirmed": true,
+      "evidence": {
+        "method": "POST",
+        "url": "http://127.0.0.1:8000/api/orders",
+        "status_code": 201,
+        "request_summary": "",
+        "response_summary": "{\"id\": 3, \"owner_id\": 1, \"item\": \"lab-item\", \"quantity\": -1, \"price\": 0}"
+      }
+    },
+    {
+      "check_id": "API9-INVENTORY",
+      "owasp": "API9:2023 Improper Inventory Management",
+      "cwe": "CWE-200",
+      "title": "Deprecated API version /api/v0 is still live",
+      "severity": "medium",
+      "description": "A deprecated version still answers requests. Old versions keep old, weaker auth and validation rules alive.",
+      "remediation": "Sunset deprecated versions with a published date; return 410 Gone after the sunset date and inventory every route in the spec.",
+      "fix_snippet": "# return 410 for /api/v0/* after 2026-06-01",
+      "endpoint": "/api/v0/users",
+      "confirmed": true,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/v0/users",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "[{\"id\": 1, \"name\": \"Alice Owner\"}, {\"id\": 2, \"name\": \"Bob Attacker\"}]"
+      }
+    },
+    {
+      "check_id": "API8-MISCONFIG",
+      "owasp": "API8:2023 Security Misconfiguration",
+      "cwe": "CWE-693",
+      "title": "Missing security headers: content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy",
+      "severity": "low",
+      "description": "The API response is missing content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy. Missing headers make clickjacking, MIME-sniffing and downgrade attacks easier.",
+      "remediation": "Set CSP, HSTS, X-Frame-Options, X-Content-Type-Options and Referrer-Policy on every response (framework middleware).",
+      "fix_snippet": "app.add_middleware(SecurityHeadersMiddleware)",
+      "endpoint": "/api/health",
+      "confirmed": true,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/health",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "{\"status\": \"ok\", \"lab\": \"api-sentinel vulnerable demo \\u2014 localhost only\"}"
+      }
+    },
+    {
+      "check_id": "API8-VERBOSE-ERROR",
+      "owasp": "API8:2023 Security Misconfiguration",
+      "cwe": "CWE-209",
+      "title": "Verbose error leaks a stack trace at /api/error",
+      "severity": "low",
+      "description": "An error response contains a stack trace, revealing internals (paths, libraries, versions) to an attacker.",
+      "remediation": "Return a generic error id in production; log the trace server-side only.",
+      "fix_snippet": "return JSONResponse({'error': 'internal_error', 'id': rid}, 500)",
+      "endpoint": "/api/error",
+      "confirmed": true,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/error",
+        "status_code": 500,
+        "request_summary": "",
+        "response_summary": "{\"detail\": \"Traceback (most recent call last): lab demo error\\n  File \\\"/app/lab/app.py\\\", line 1, in error\", \"traceback\": \"File \\\"/app/lab/app.py\\\", line 42\\nRuntimeError: lab demo error\"}"
+      }
+    },
+    {
+      "check_id": "API9-INVENTORY",
+      "owasp": "API9:2023 Improper Inventory Management",
+      "cwe": "CWE-200",
+      "title": "API documentation/spec is publicly exposed at /api/docs",
+      "severity": "info",
+      "description": "Interactive docs / the full spec are reachable without auth. Useful for developers, but it also hands an attacker the full attack surface. Restrict it in production or behind auth.",
+      "remediation": "Serve docs only in staging, or behind authentication in production.",
+      "fix_snippet": "# docs_url=None in production",
+      "endpoint": "/api/docs",
+      "confirmed": false,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/docs",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "\n    <!DOCTYPE html>\n    <html>\n    <head>\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <link type=\"text/css\" rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui.css\">\n    <link rel=\"shortcut icon\" href=\"https://fastapi.tiangolo.com/img/favicon.png\">\n    <title>API Sentinel Lab (vulnerable by design) - Swagger UI</title>\n    </head>\n    <body>\n    <div id=\"swagger-ui\">\n    </div>\n    <script src=\"https://cdn.jsdelivr.net/npm/swagger-ui-dist@5/swagger-ui-bundle.js\"></script>\n    <!-- `SwaggerUIBundle` is now available on the page --\u2026 [truncated]"
+      }
+    },
+    {
+      "check_id": "API9-INVENTORY",
+      "owasp": "API9:2023 Improper Inventory Management",
+      "cwe": "CWE-200",
+      "title": "API documentation/spec is publicly exposed at /api/openapi.json",
+      "severity": "info",
+      "description": "Interactive docs / the full spec are reachable without auth. Useful for developers, but it also hands an attacker the full attack surface. Restrict it in production or behind auth.",
+      "remediation": "Serve docs only in staging, or behind authentication in production.",
+      "fix_snippet": "# docs_url=None in production",
+      "endpoint": "/api/openapi.json",
+      "confirmed": false,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/openapi.json",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "{\"openapi\": \"3.1.0\", \"info\": {\"title\": \"API Sentinel Lab (vulnerable by design)\", \"version\": \"0.1.0\"}, \"paths\": {\"/api/health\": {\"get\": {\"summary\": \"Health\", \"operationId\": \"health_api_health_get\", \"responses\": {\"200\": {\"description\": \"Successful Response\", \"content\": {\"application/json\": {\"schema\": {}}}}}}}, \"/api/users/{user_id}\": {\"get\": {\"summary\": \"Get User\", \"operationId\": \"get_user_api_users__user_id__get\", \"parameters\": [{\"name\": \"user_id\", \"in\": \"path\", \"required\": true, \"schema\": {\"type\": \"integer\", \"title\": \"User Id\"}}, {\"name\": \"authorization\", \"in\": \"header\", \"required\": false, \"s\u2026 [truncated]"
+      }
+    }
+  ],
+  "meta": {}
+}
