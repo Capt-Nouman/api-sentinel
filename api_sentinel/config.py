@@ -22,6 +22,7 @@ class SentinelConfig:
     min_severity: str = "info"
     output: str = ""    # stem for --format outputs, e.g. report -> report.json/.md/.html
     dry_run: bool = False
+    crawl: bool = True  # discover real API paths from homepage/robots/sitemap
 
     @classmethod
     def from_env(cls) -> "SentinelConfig":

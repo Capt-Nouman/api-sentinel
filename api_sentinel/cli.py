@@ -18,6 +18,7 @@ from . import __version__
 from .checks import CHECK_NAMES, run_all_checks
 from .checks.all_checks import ALL_CHECKS
 from .config import SentinelConfig
+from .discovery import crawl_endpoints
 from .findings import sort_findings
 from .http_client import build_client
 from .parser import DEFAULT_WORDLIST, Endpoint, load_spec_file, parse_manual_list
@@ -43,6 +44,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Manual endpoint list, one 'METHOD /path' per line")
     p.add_argument("--wordlist", action="store_true",
                    help="Also probe the built-in endpoint wordlist (safe GETs only)")
+    p.add_argument("--no-crawl", action="store_true",
+                   help="Skip homepage/robots.txt/sitemap discovery of real API paths")
     p.add_argument("--scope-file", help="File with one allowed host per line (required unless --i-own-this-lab)")
     p.add_argument("--authorized", action="store_true",
                    help="Confirm you have explicit written authorisation for this target")
@@ -90,11 +93,29 @@ def print_dry_run(target: str, endpoints: list[Endpoint]) -> None:
     console.print(f"Endpoints in scope: {len(endpoints)}")
     for ep in endpoints:
         console.print(f"  {ep.method} {ep.path}")
+    console.print("[dim]At run time, crawling may add real endpoints found on the "
+                  "target's homepage / robots.txt / sitemap.xml (same host only; "
+                  "--no-crawl to skip).[/dim]")
     console.print("[dim]Re-run without --dry-run (with --authorized/--i-own-this-lab) to execute.[/dim]")
 
 
 async def _run_async(cfg: SentinelConfig, endpoints: list[Endpoint]):
     async with build_client(cfg.timeout, cfg.concurrency) as client:
+        if cfg.crawl:
+            # Discover the target's REAL API paths from its own pages
+            # (homepage links, robots.txt, sitemap.xml — same host only).
+            # This is what makes a real-site scan test real endpoints
+            # instead of only the generic wordlist.
+            discovered = await crawl_endpoints(client, cfg.target)
+            seen = {(e.method, e.path) for e in endpoints}
+            added = [Endpoint(method="GET", path=p, has_id_param="{id}" in p)
+                     for p in discovered if ("GET", p) not in seen]
+            if added:
+                console.print(f"[dim]Crawl found {len(added)} real endpoint(s) "
+                              f"on the target's own pages: "
+                              f"{', '.join(e.path for e in added[:8])}"
+                              f"{' …' if len(added) > 8 else ''}[/dim]")
+                endpoints = endpoints + added
         return await run_all_checks(client, cfg.target, endpoints, cfg)
 
 
@@ -117,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     cfg.min_severity = args.min_severity
     cfg.output = args.output or cfg.output
     cfg.dry_run = args.dry_run
+    cfg.crawl = not args.no_crawl
 
     console.print(f"[bold]API Sentinel v{__version__}[/bold] — {DISCLAIMER}")
 

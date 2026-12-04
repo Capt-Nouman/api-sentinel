@@ -2,16 +2,16 @@
   "tool": "api-sentinel",
   "version": "0.1.0",
   "target": "http://127.0.0.1:8000",
-  "generated_at_utc": "2026-12-03T17:42:31.548824+00:00",
+  "generated_at_utc": "2026-12-04T06:11:35.046446+00:00",
   "disclaimer": "Authorized testing only. Findings are evidence from the tested scope; unconfirmed items are marked confirmed=false.",
   "summary": {
     "critical": 2,
     "high": 4,
-    "medium": 5,
+    "medium": 7,
     "low": 2,
     "info": 2,
-    "total": 15,
-    "confirmed": 12
+    "total": 17,
+    "confirmed": 15
   },
   "findings": [
     {
@@ -153,11 +153,11 @@
       "cwe": "CWE-400",
       "title": "No rate limiting observed on /api/auth/login (8 requests, no 429)",
       "severity": "medium",
-      "description": "Eight rapid failed login attempts produced no 429 response. Without rate limiting, login and expensive endpoints can be abused for credential guessing and resource exhaustion.",
+      "description": "Eight rapid failed login attempts were answered ([401, 401, 401, 401, 401, 401, 401, 401]) with no 429 response. The login endpoint exists and did not rate-limit. Without rate limiting, login and expensive endpoints can be abused for credential guessing and resource exhaustion.",
       "remediation": "Rate-limit auth + expensive endpoints (e.g. 5/min/IP + account lockout with backoff); cap page sizes and payload sizes.",
       "fix_snippet": "@limiter.limit('5/minute')\n@app.post('/api/auth/login')",
       "endpoint": "/api/auth/login",
-      "confirmed": false,
+      "confirmed": true,
       "evidence": {
         "method": "POST",
         "url": "http://127.0.0.1:8000/api/auth/login",
@@ -205,6 +205,44 @@
       }
     },
     {
+      "check_id": "API8-CORS",
+      "owasp": "API8:2023 Security Misconfiguration",
+      "cwe": "CWE-942",
+      "title": "CORS allows any origin (*) on /",
+      "severity": "medium",
+      "description": "The server answered a request from an untrusted Origin (*). Combined with credentialed requests, any site can call the API as the victim.",
+      "remediation": "Allowlist exact origins; never use '*' with allow-credentials.",
+      "fix_snippet": "allow_origins=['https://app.example.com']  # never '*'",
+      "endpoint": "/",
+      "confirmed": true,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/",
+        "status_code": 404,
+        "request_summary": "",
+        "response_summary": "{\"detail\": \"Not Found\"}"
+      }
+    },
+    {
+      "check_id": "API8-CORS",
+      "owasp": "API8:2023 Security Misconfiguration",
+      "cwe": "CWE-942",
+      "title": "CORS allows any origin (*) on /api/health",
+      "severity": "medium",
+      "description": "The server answered a request from an untrusted Origin (*). Combined with credentialed requests, any site can call the API as the victim.",
+      "remediation": "Allowlist exact origins; never use '*' with allow-credentials.",
+      "fix_snippet": "allow_origins=['https://app.example.com']  # never '*'",
+      "endpoint": "/api/health",
+      "confirmed": true,
+      "evidence": {
+        "method": "GET",
+        "url": "http://127.0.0.1:8000/api/health",
+        "status_code": 200,
+        "request_summary": "",
+        "response_summary": "{\"status\": \"ok\", \"lab\": \"api-sentinel vulnerable demo \\u2014 localhost only\"}"
+      }
+    },
+    {
       "check_id": "API9-INVENTORY",
       "owasp": "API9:2023 Improper Inventory Management",
       "cwe": "CWE-200",
@@ -227,9 +265,9 @@
       "check_id": "API8-MISCONFIG",
       "owasp": "API8:2023 Security Misconfiguration",
       "cwe": "CWE-693",
-      "title": "Missing security headers: content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy",
+      "title": "Missing security headers on /api/health: content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy",
       "severity": "low",
-      "description": "The API response is missing content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy. Missing headers make clickjacking, MIME-sniffing and downgrade attacks easier.",
+      "description": "HTTP 200 from /api/health is missing content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy. Missing headers make clickjacking, MIME-sniffing and downgrade attacks easier.",
       "remediation": "Set CSP, HSTS, X-Frame-Options, X-Content-Type-Options and Referrer-Policy on every response (framework middleware).",
       "fix_snippet": "app.add_middleware(SecurityHeadersMiddleware)",
       "endpoint": "/api/health",

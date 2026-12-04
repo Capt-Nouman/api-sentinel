@@ -23,6 +23,12 @@ CLI (api_sentinel/cli.py)
   Proof is bounded: `max_ids` defaults to 5, hard cap 20.
 - **Pure helpers are unit-testable.** `is_bola_evidence()` and
   `jwt_findings()` take plain values, not a network client — see `tests/`.
+  v0.2.0 adds `discovery.py`: `rate_limit_verdict()`,
+  `extract_api_paths()`, `parse_robots_txt()` / `parse_sitemap_xml()`,
+  `missing_headers()`, `server_disclosure()` and
+  `sensitive_file_verdict()` — all pure, all covered in
+  `tests/test_upgrade.py`. A finding is only raised on evidence, never
+  on a guess (e.g. a 404-only rate-limit probe is "not testable").
 - **A failed check never kills the run.** `run_all_checks()` catches per-check
   exceptions and records a `RUNNER-ERROR` info finding, so a partial result
   is honest about what was untested.

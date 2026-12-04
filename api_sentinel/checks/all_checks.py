@@ -15,6 +15,8 @@ import json
 import httpx
 
 from ..config import SentinelConfig
+from ..discovery import (SENSITIVE_PATHS, missing_headers, rate_limit_verdict,
+                         sensitive_file_verdict, server_disclosure)
 from ..findings import Evidence, Finding, Severity
 from ..jwt_utils import jwt_findings
 from ..parser import Endpoint
@@ -212,21 +214,40 @@ async def check_api4_rate_limit(client, base, endpoints, cfg) -> list[Finding]:
         status, _, _ = await _post(client, url, "", {"username": "no-such-user", "password": "wrong"})
         statuses.append(status)
         await asyncio.sleep(0.05)
-    if statuses and 429 not in statuses:
+    verdict = rate_limit_verdict(statuses)
+    if verdict == "limited":
+        return []  # 429 seen — the endpoint does rate-limit; nothing to report
+    if verdict == "not_testable":
+        # The login endpoint does not exist here (404/405-only). Claiming
+        # 'no rate limiting' on a missing endpoint is a false positive.
         return [Finding(
             check_id="API4-RATE-LIMIT", owasp="API4:2023 Unrestricted Resource Consumption",
-            cwe="CWE-400", title="No rate limiting observed on /api/auth/login (8 requests, no 429)",
-            severity=Severity.MEDIUM,
-            description="Eight rapid failed login attempts produced no 429 response. "
-                        "Without rate limiting, login and expensive endpoints can be abused "
-                        "for credential guessing and resource exhaustion.",
-            remediation="Rate-limit auth + expensive endpoints (e.g. 5/min/IP + account lockout "
-                        "with backoff); cap page sizes and payload sizes.",
-            fix_snippet="@limiter.limit('5/minute')\n@app.post('/api/auth/login')",
-            endpoint="/api/auth/login", confirmed=False,
+            cwe="CWE-400", title="Login endpoint not found — rate limiting not testable",
+            severity=Severity.INFO, confirmed=False,
+            description=f"/api/auth/login answered {statuses} — the endpoint does not "
+                        "exist on this target, so no rate-limit verdict is possible. "
+                        "Give the real login path (spec or --endpoints) to test it.",
+            remediation="Re-run with the target's real login endpoint, e.g. via an "
+                        "OpenAPI spec (--spec) or --endpoints file.",
+            fix_snippet="# --spec openapi.json  (lists the real login path)",
+            endpoint="/api/auth/login",
             evidence=Evidence(method="POST", url=url, status_code=statuses[-1] if statuses else None,
                               response_summary=f"8 attempts, statuses={statuses}"))]
-    return []
+    # verdict == "missing": endpoint exists (401/200/403) and never said 429.
+    return [Finding(
+        check_id="API4-RATE-LIMIT", owasp="API4:2023 Unrestricted Resource Consumption",
+        cwe="CWE-400", title="No rate limiting observed on /api/auth/login (8 requests, no 429)",
+        severity=Severity.MEDIUM,
+        description=f"Eight rapid failed login attempts were answered ({statuses}) with "
+                    "no 429 response. The login endpoint exists and did not rate-limit. "
+                    "Without rate limiting, login and expensive endpoints can be abused "
+                    "for credential guessing and resource exhaustion.",
+        remediation="Rate-limit auth + expensive endpoints (e.g. 5/min/IP + account lockout "
+                    "with backoff); cap page sizes and payload sizes.",
+        fix_snippet="@limiter.limit('5/minute')\n@app.post('/api/auth/login')",
+        endpoint="/api/auth/login", confirmed=True,
+        evidence=Evidence(method="POST", url=url, status_code=statuses[-1] if statuses else None,
+                          response_summary=f"8 attempts, statuses={statuses}"))]
 
 
 # ---------------------------------------------------------------- API5 BFLA
@@ -326,31 +347,118 @@ async def check_api7_ssrf(client, base, endpoints, cfg) -> list[Finding]:
 # ---------------------------------------------------------------- API8 Misconfiguration
 async def check_api8_misconfig(client, base, endpoints, cfg) -> list[Finding]:
     out: list[Finding] = []
-    url = base.rstrip("/") + "/api/health"
-    status, headers, body = await _get(client, url, cfg.token_a)
-    lower = {k.lower(): v for k, v in headers.items()}
-    missing = [h for h in SECURITY_HEADERS if h not in lower]
-    if missing:
+    # Plain HTTP on a non-localhost target: credentials/tokens in cleartext.
+    # (Hosts without a dot, e.g. the "test" host in unit tests, are not real targets.)
+    _host = base.split("://", 1)[-1].split("/", 1)[0].split(":", 1)[0]
+    if base.startswith("http://") and "." in _host and _host not in {"127.0.0.1", "localhost"}:
         out.append(Finding(
-            check_id="API8-MISCONFIG", owasp="API8:2023 Security Misconfiguration", cwe="CWE-693",
-            title=f"Missing security headers: {', '.join(missing)}",
-            severity=Severity.LOW,
-            description=f"The API response is missing {', '.join(missing)}. Missing headers "
-                        "make clickjacking, MIME-sniffing and downgrade attacks easier.",
-            remediation="Set CSP, HSTS, X-Frame-Options, X-Content-Type-Options and "
-                        "Referrer-Policy on every response (framework middleware).",
-            fix_snippet="app.add_middleware(SecurityHeadersMiddleware)",
-            endpoint="/api/health", evidence=_ev("GET", url, status, body)))
-    if str(lower.get("access-control-allow-origin", "")).strip() == "*":
-        out.append(Finding(
-            check_id="API8-CORS", owasp="API8:2023 Security Misconfiguration", cwe="CWE-942",
-            title="CORS allows any origin (*) with credentials possible",
+            check_id="API8-PLAIN-HTTP", owasp="API8:2023 Security Misconfiguration",
+            cwe="CWE-319",
+            title="API served over plain HTTP (no TLS)",
             severity=Severity.MEDIUM,
-            description="Access-Control-Allow-Origin is '*'. Combined with credentialed "
-                        "requests, any site can call the API as the victim.",
-            remediation="Allowlist exact origins; never use '*' with allow-credentials.",
-            fix_snippet="allow_origins=['https://app.example.com']  # never '*'",
-            endpoint="/api/health", evidence=_ev("GET", url, status, body)))
+            description="The target is http, not https. Tokens and data travel in "
+                        "cleartext on the network.",
+            remediation="Serve everything over HTTPS with HSTS; redirect http to https.",
+            fix_snippet="# redirect http:// -> https:// and set Strict-Transport-Security",
+            endpoint="/", evidence=Evidence(method="GET", url=base)))
+    # Check headers on the homepage AND the health endpoint — a real site
+    # often sets headers on one and not the other; report each URL's
+    # evidence (status + which headers are missing) separately.
+    for path in ("/", "/api/health"):
+        url = base.rstrip("/") + path
+        status, headers, body = await _get(client, url, cfg.token_a)
+        if status == 0:
+            continue  # unreachable — no evidence, no finding
+        lower = {k.lower(): v for k, v in headers.items()}
+        missing = missing_headers(headers)
+        if missing and status == 200:
+            out.append(Finding(
+                check_id="API8-MISCONFIG", owasp="API8:2023 Security Misconfiguration", cwe="CWE-693",
+                title=f"Missing security headers on {path}: {', '.join(missing)}",
+                severity=Severity.LOW,
+                description=f"HTTP {status} from {path} is missing {', '.join(missing)}. "
+                            "Missing headers make clickjacking, MIME-sniffing and "
+                            "downgrade attacks easier.",
+                remediation="Set CSP, HSTS, X-Frame-Options, X-Content-Type-Options and "
+                            "Referrer-Policy on every response (framework middleware).",
+                fix_snippet="app.add_middleware(SecurityHeadersMiddleware)",
+                endpoint=path, evidence=_ev("GET", url, status, body)))
+        # CORS must be probed WITH an Origin header — without one, servers
+        # simply do not send Access-Control-Allow-Origin, so a plain GET
+        # can never prove (or disprove) a wildcard CORS policy.
+        try:
+            r_origin = await client.get(url, headers={"Origin": "https://evil.example.com"})
+            acao = str(r_origin.headers.get("access-control-allow-origin", "")).strip()
+        except httpx.HTTPError:
+            acao = ""
+        if acao in ("*", "https://evil.example.com"):
+            out.append(Finding(
+                check_id="API8-CORS", owasp="API8:2023 Security Misconfiguration", cwe="CWE-942",
+                title=f"CORS allows any origin ({acao}) on {path}",
+                severity=Severity.MEDIUM,
+                description="The server answered a request from an untrusted Origin "
+                            f"({acao}). Combined with credentialed requests, any site "
+                            "can call the API as the victim.",
+                remediation="Allowlist exact origins; never use '*' with allow-credentials.",
+                fix_snippet="allow_origins=['https://app.example.com']  # never '*'",
+                endpoint=path, evidence=_ev("GET", url, status, body)))
+        disclosure = server_disclosure(headers)
+        if disclosure and status == 200:
+            out.append(Finding(
+                check_id="API8-SERVER-DISCLOSURE", owasp="API8:2023 Security Misconfiguration",
+                cwe="CWE-200",
+                title=f"Server version disclosed on {path}: {disclosure}",
+                severity=Severity.LOW,
+                description="Response headers reveal the server/software version. That "
+                            "lets an attacker pick version-specific exploits.",
+                remediation="Strip version numbers from Server / X-Powered-By headers "
+                            "(reverse proxy or framework setting).",
+                fix_snippet="# server_tokens off;  # nginx  |  server: hide version",
+                endpoint=path, evidence=_ev("GET", url, status, body)))
+        # Cookie flags, only when the response actually sets a cookie.
+        cookie = lower.get("set-cookie", "")
+        if cookie:
+            flags = cookie.lower()
+            weak: list[str] = []
+            if base.startswith("https://") and "secure" not in flags:
+                weak.append("Secure")
+            if "httponly" not in flags:
+                weak.append("HttpOnly")
+            if "samesite" not in flags:
+                weak.append("SameSite")
+            if weak:
+                out.append(Finding(
+                    check_id="API8-COOKIE", owasp="API8:2023 Security Misconfiguration",
+                    cwe="CWE-614",
+                    title=f"Session cookie on {path} is missing flags: {', '.join(weak)}",
+                    severity=Severity.LOW,
+                    description="A Set-Cookie response is missing "
+                                f"{', '.join(weak)}. Without them, cookies are easier to "
+                                "steal (XSS) or misuse (CSRF).",
+                    remediation="Set cookies with Secure + HttpOnly + SameSite=Lax (or Strict).",
+                    fix_snippet="response.set_cookie(..., secure=True, httponly=True, samesite='lax')",
+                    endpoint=path,
+                    evidence=Evidence(method="GET", url=redact_text(url), status_code=status,
+                                      response_summary="Set-Cookie present [REDACTED-COOKIE]")))
+    # Exposed sensitive files — only with a content marker (see discovery).
+    for path in SENSITIVE_PATHS:
+        url = base.rstrip("/") + path
+        status, headers, body = await _get(client, url, cfg.token_a)
+        body_text = body if isinstance(body, str) else ""
+        if sensitive_file_verdict(path, status, body_text):
+            out.append(Finding(
+                check_id="API8-SENSITIVE-FILE", owasp="API8:2023 Security Misconfiguration",
+                cwe="CWE-200" if path == "/.git/HEAD" else "CWE-798",
+                title=f"Sensitive file publicly readable: {path}",
+                severity=Severity.HIGH,
+                description=f"{path} returned HTTP 200 with real content (not an error "
+                            "page). It can leak source history or secrets.",
+                remediation=f"Block {path} at the web server / in deployment; never ship "
+                            ".env or .git to production.",
+                fix_snippet="# nginx: location ~ /\\.(env|git) { deny all; }",
+                endpoint=path,
+                evidence=Evidence(method="GET", url=url, status_code=status,
+                                  response_summary="HTTP 200 with sensitive content marker (values redacted)")))
     # Verbose error
     err_url = base.rstrip("/") + "/api/error"
     status_e, _, body_e = await _get(client, err_url, cfg.token_a)

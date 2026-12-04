@@ -1,12 +1,12 @@
 # API Sentinel — API Security Assessment Report
 
 **Target:** `http://127.0.0.1:8000`  
-**Generated:** 2026-12-03T17:42:31.549857+00:00 UTC  
+**Generated:** 2026-12-04T06:11:35.047555+00:00 UTC  
 **Tool:** api-sentinel v0.1.0 (OWASP API Security Top 10 2023)
 
 ## Summary
 
-Total findings: **15** — critical: 2 · high: 4 · medium: 5 · low: 2 · info: 2 — Confirmed: **12**
+Total findings: **17** — critical: 2 · high: 4 · medium: 7 · low: 2 · info: 2 — Confirmed: **15**
 
 > Authorized testing only. Evidence is redacted (tokens, passwords, emails and card-like values are replaced with `[REDACTED]`). Items marked *unconfirmed* need manual verification.
 
@@ -166,9 +166,9 @@ data = ExternalSchema.model_validate(raw)  # reject unknown fields
 ### 8. [MEDIUM] No rate limiting observed on /api/auth/login (8 requests, no 429)
 
 - **Check:** API4-RATE-LIMIT — API4:2023 Unrestricted Resource Consumption
-- **CWE:** CWE-400 · **Endpoint:** `/api/auth/login` · **Confirmed:** no — verify manually
+- **CWE:** CWE-400 · **Endpoint:** `/api/auth/login` · **Confirmed:** yes
 
-Eight rapid failed login attempts produced no 429 response. Without rate limiting, login and expensive endpoints can be abused for credential guessing and resource exhaustion.
+Eight rapid failed login attempts were answered ([401, 401, 401, 401, 401, 401, 401, 401]) with no 429 response. The login endpoint exists and did not rate-limit. Without rate limiting, login and expensive endpoints can be abused for credential guessing and resource exhaustion.
 
 **Remediation:** Rate-limit auth + expensive endpoints (e.g. 5/min/IP + account lockout with backoff); cap page sizes and payload sizes.
 
@@ -228,7 +228,49 @@ if quantity <= 0 or price != catalogue_price(item):
 
 ---
 
-### 11. [MEDIUM] Deprecated API version /api/v0 is still live
+### 11. [MEDIUM] CORS allows any origin (*) on /
+
+- **Check:** API8-CORS — API8:2023 Security Misconfiguration
+- **CWE:** CWE-942 · **Endpoint:** `/` · **Confirmed:** yes
+
+The server answered a request from an untrusted Origin (*). Combined with credentialed requests, any site can call the API as the victim.
+
+**Remediation:** Allowlist exact origins; never use '*' with allow-credentials.
+
+**Fix (illustrative):**
+
+```python
+allow_origins=['https://app.example.com']  # never '*'
+```
+
+**Evidence:** `GET http://127.0.0.1:8000/` → HTTP 404
+
+> {"detail": "Not Found"}
+
+---
+
+### 12. [MEDIUM] CORS allows any origin (*) on /api/health
+
+- **Check:** API8-CORS — API8:2023 Security Misconfiguration
+- **CWE:** CWE-942 · **Endpoint:** `/api/health` · **Confirmed:** yes
+
+The server answered a request from an untrusted Origin (*). Combined with credentialed requests, any site can call the API as the victim.
+
+**Remediation:** Allowlist exact origins; never use '*' with allow-credentials.
+
+**Fix (illustrative):**
+
+```python
+allow_origins=['https://app.example.com']  # never '*'
+```
+
+**Evidence:** `GET http://127.0.0.1:8000/api/health` → HTTP 200
+
+> {"status": "ok", "lab": "api-sentinel vulnerable demo \u2014 localhost only"}
+
+---
+
+### 13. [MEDIUM] Deprecated API version /api/v0 is still live
 
 - **Check:** API9-INVENTORY — API9:2023 Improper Inventory Management
 - **CWE:** CWE-200 · **Endpoint:** `/api/v0/users` · **Confirmed:** yes
@@ -249,12 +291,12 @@ A deprecated version still answers requests. Old versions keep old, weaker auth 
 
 ---
 
-### 12. [LOW] Missing security headers: content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy
+### 14. [LOW] Missing security headers on /api/health: content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy
 
 - **Check:** API8-MISCONFIG — API8:2023 Security Misconfiguration
 - **CWE:** CWE-693 · **Endpoint:** `/api/health` · **Confirmed:** yes
 
-The API response is missing content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy. Missing headers make clickjacking, MIME-sniffing and downgrade attacks easier.
+HTTP 200 from /api/health is missing content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy. Missing headers make clickjacking, MIME-sniffing and downgrade attacks easier.
 
 **Remediation:** Set CSP, HSTS, X-Frame-Options, X-Content-Type-Options and Referrer-Policy on every response (framework middleware).
 
@@ -270,7 +312,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 ---
 
-### 13. [LOW] Verbose error leaks a stack trace at /api/error
+### 15. [LOW] Verbose error leaks a stack trace at /api/error
 
 - **Check:** API8-VERBOSE-ERROR — API8:2023 Security Misconfiguration
 - **CWE:** CWE-209 · **Endpoint:** `/api/error` · **Confirmed:** yes
@@ -291,7 +333,7 @@ return JSONResponse({'error': 'internal_error', 'id': rid}, 500)
 
 ---
 
-### 14. [INFO] API documentation/spec is publicly exposed at /api/docs
+### 16. [INFO] API documentation/spec is publicly exposed at /api/docs
 
 - **Check:** API9-INVENTORY — API9:2023 Improper Inventory Management
 - **CWE:** CWE-200 · **Endpoint:** `/api/docs` · **Confirmed:** no — verify manually
@@ -325,7 +367,7 @@ Interactive docs / the full spec are reachable without auth. Useful for develope
 
 ---
 
-### 15. [INFO] API documentation/spec is publicly exposed at /api/openapi.json
+### 17. [INFO] API documentation/spec is publicly exposed at /api/openapi.json
 
 - **Check:** API9-INVENTORY — API9:2023 Improper Inventory Management
 - **CWE:** CWE-200 · **Endpoint:** `/api/openapi.json` · **Confirmed:** no — verify manually

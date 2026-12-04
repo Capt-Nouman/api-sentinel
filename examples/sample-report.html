@@ -8,8 +8,8 @@ table{border-collapse:collapse;width:100%}td,th{border:1px solid #ddd;padding:.6
 blockquote{background:#f3f4f6;padding:.5rem;margin:.5rem 0;word-break:break-all}
 code{background:#f3f4f6;padding:.1rem .3rem}</style></head><body>
 <h1>API Sentinel — API Security Assessment Report</h1>
-<p><b>Target:</b> http://127.0.0.1:8000 &nbsp; <b>Generated:</b> 2026-12-03T17:42:31.550507+00:00 UTC</p>
-<p><b>Summary:</b> total 15 — critical: 2 · high: 4 · medium: 5 · low: 2 · info: 2 — confirmed 12</p>
+<p><b>Target:</b> http://127.0.0.1:8000 &nbsp; <b>Generated:</b> 2026-12-04T06:11:35.048540+00:00 UTC</p>
+<p><b>Summary:</b> total 17 — critical: 2 · high: 4 · medium: 7 · low: 2 · info: 2 — confirmed 15</p>
 <p><i>Authorized testing only. Evidence is redacted.</i></p>
 <table><tr><th>Severity</th><th>Finding</th></tr><tr>
 <td><span class="sev critical">CRITICAL</span></td>
@@ -75,11 +75,11 @@ Data from an external service is returned raw, including a &lt;script&gt; payloa
 <td><span class="sev medium">MEDIUM</span></td>
 <td><strong>No rate limiting observed on /api/auth/login (8 requests, no 429)</strong><br>
 <small>API4-RATE-LIMIT — API4:2023 Unrestricted Resource Consumption · CWE-400 · /api/auth/login</small><br>
-Eight rapid failed login attempts produced no 429 response. Without rate limiting, login and expensive endpoints can be abused for credential guessing and resource exhaustion.<br>
+Eight rapid failed login attempts were answered ([401, 401, 401, 401, 401, 401, 401, 401]) with no 429 response. The login endpoint exists and did not rate-limit. Without rate limiting, login and expensive endpoints can be abused for credential guessing and resource exhaustion.<br>
 <b>Fix:</b> Rate-limit auth + expensive endpoints (e.g. 5/min/IP + account lockout with backoff); cap page sizes and payload sizes.<br>
 <code>@limiter.limit(&#x27;5/minute&#x27;)
 @app.post(&#x27;/api/auth/login&#x27;)</code><br>
-<small>Evidence: POST http://127.0.0.1:8000/api/auth/login → 401 · Confirmed: no</small>
+<small>Evidence: POST http://127.0.0.1:8000/api/auth/login → 401 · Confirmed: yes</small>
 <blockquote>8 attempts, statuses=[401, 401, 401, 401, 401, 401, 401, 401]</blockquote></td></tr><tr>
 <td><span class="sev medium">MEDIUM</span></td>
 <td><strong>Coupon WELCOME10 redeemed twice — no single-use enforcement</strong><br>
@@ -99,6 +99,22 @@ An order with quantity=-1 and price=0 was accepted. Sensitive flows (purchase, c
 <small>Evidence: POST http://127.0.0.1:8000/api/orders → 201 · Confirmed: yes</small>
 <blockquote>{&quot;id&quot;: 3, &quot;owner_id&quot;: 1, &quot;item&quot;: &quot;lab-item&quot;, &quot;quantity&quot;: -1, &quot;price&quot;: 0}</blockquote></td></tr><tr>
 <td><span class="sev medium">MEDIUM</span></td>
+<td><strong>CORS allows any origin (*) on /</strong><br>
+<small>API8-CORS — API8:2023 Security Misconfiguration · CWE-942 · /</small><br>
+The server answered a request from an untrusted Origin (*). Combined with credentialed requests, any site can call the API as the victim.<br>
+<b>Fix:</b> Allowlist exact origins; never use &#x27;*&#x27; with allow-credentials.<br>
+<code>allow_origins=[&#x27;https://app.example.com&#x27;]  # never &#x27;*&#x27;</code><br>
+<small>Evidence: GET http://127.0.0.1:8000/ → 404 · Confirmed: yes</small>
+<blockquote>{&quot;detail&quot;: &quot;Not Found&quot;}</blockquote></td></tr><tr>
+<td><span class="sev medium">MEDIUM</span></td>
+<td><strong>CORS allows any origin (*) on /api/health</strong><br>
+<small>API8-CORS — API8:2023 Security Misconfiguration · CWE-942 · /api/health</small><br>
+The server answered a request from an untrusted Origin (*). Combined with credentialed requests, any site can call the API as the victim.<br>
+<b>Fix:</b> Allowlist exact origins; never use &#x27;*&#x27; with allow-credentials.<br>
+<code>allow_origins=[&#x27;https://app.example.com&#x27;]  # never &#x27;*&#x27;</code><br>
+<small>Evidence: GET http://127.0.0.1:8000/api/health → 200 · Confirmed: yes</small>
+<blockquote>{&quot;status&quot;: &quot;ok&quot;, &quot;lab&quot;: &quot;api-sentinel vulnerable demo \u2014 localhost only&quot;}</blockquote></td></tr><tr>
+<td><span class="sev medium">MEDIUM</span></td>
 <td><strong>Deprecated API version /api/v0 is still live</strong><br>
 <small>API9-INVENTORY — API9:2023 Improper Inventory Management · CWE-200 · /api/v0/users</small><br>
 A deprecated version still answers requests. Old versions keep old, weaker auth and validation rules alive.<br>
@@ -107,9 +123,9 @@ A deprecated version still answers requests. Old versions keep old, weaker auth 
 <small>Evidence: GET http://127.0.0.1:8000/api/v0/users → 200 · Confirmed: yes</small>
 <blockquote>[{&quot;id&quot;: 1, &quot;name&quot;: &quot;Alice Owner&quot;}, {&quot;id&quot;: 2, &quot;name&quot;: &quot;Bob Attacker&quot;}]</blockquote></td></tr><tr>
 <td><span class="sev low">LOW</span></td>
-<td><strong>Missing security headers: content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy</strong><br>
+<td><strong>Missing security headers on /api/health: content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy</strong><br>
 <small>API8-MISCONFIG — API8:2023 Security Misconfiguration · CWE-693 · /api/health</small><br>
-The API response is missing content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy. Missing headers make clickjacking, MIME-sniffing and downgrade attacks easier.<br>
+HTTP 200 from /api/health is missing content-security-policy, strict-transport-security, x-frame-options, x-content-type-options, referrer-policy. Missing headers make clickjacking, MIME-sniffing and downgrade attacks easier.<br>
 <b>Fix:</b> Set CSP, HSTS, X-Frame-Options, X-Content-Type-Options and Referrer-Policy on every response (framework middleware).<br>
 <code>app.add_middleware(SecurityHeadersMiddleware)</code><br>
 <small>Evidence: GET http://127.0.0.1:8000/api/health → 200 · Confirmed: yes</small>

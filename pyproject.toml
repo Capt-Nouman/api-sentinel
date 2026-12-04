@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "api-sentinel"
-version = "0.1.0"
+version = "0.2.0"
 description = "Full OWASP API Security Top 10 2023 auditor — authorized testing only"
 readme = "README.md"
 license = {text = "MIT"}

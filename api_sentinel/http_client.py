@@ -12,5 +12,5 @@ def build_client(timeout: float = 10.0, concurrency: int = 5) -> httpx.AsyncClie
     # never be proxied. This also makes runs reproducible on any machine.
     return httpx.AsyncClient(timeout=timeout, limits=limits, transport=transport,
                              trust_env=False,
-                             headers={"User-Agent": "api-sentinel/0.1.0 (authorized assessment)"},
+                             headers={"User-Agent": "api-sentinel/0.2.0 (authorized assessment)"},
                              follow_redirects=False)
